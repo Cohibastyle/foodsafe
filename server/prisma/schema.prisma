@@ -1,0 +1,212 @@
+// Prisma schema for FoodSafe — Ontario Food Handler gamified study site
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum LessonType {
+  STUDY
+  QUIZ
+  FLASHCARD
+}
+
+enum LessonStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum AttemptType {
+  QUIZ
+  EXAM
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  displayName  String
+  xp           Int      @default(0)
+  level        Int      @default(1)
+  currentStreak Int     @default(0)
+  longestStreak Int     @default(0)
+  lastActiveDate DateTime?
+  hearts       Int      @default(5)
+  heartsUpdatedAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  magicLinks   MagicLinkToken[]
+  lessonProgress UserLessonProgress[]
+  attempts     Attempt[]
+  badges       UserBadge[]
+}
+
+model MagicLinkToken {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Module {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  description String
+  icon        String
+  order       Int
+  createdAt   DateTime @default(now())
+
+  lessons     Lesson[]
+  questions   Question[]
+}
+
+model Lesson {
+  id        String     @id @default(cuid())
+  module    Module     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  moduleId  String
+  slug      String     @unique
+  title     String
+  order     Int
+  type      LessonType
+  xpReward  Int        @default(20)
+
+  sections   StudySection[]
+  flashcards Flashcard[]
+  questions  Question[]
+  progress   UserLessonProgress[]
+
+  @@index([moduleId])
+}
+
+model StudySection {
+  id          String @id @default(cuid())
+  lesson      Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  lessonId    String
+  order       Int
+  heading     String
+  bodyMarkdown String
+
+  @@index([lessonId])
+}
+
+model Flashcard {
+  id       String @id @default(cuid())
+  lesson   Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  lessonId String
+  order    Int
+  front    String
+  back     String
+
+  @@index([lessonId])
+}
+
+model Question {
+  id          String  @id @default(cuid())
+  module      Module  @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  moduleId    String
+  lesson      Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  lessonId    String?
+  prompt      String
+  explanation String
+  difficulty  Int     @default(1)
+  isExam      Boolean @default(false)
+
+  choices     Choice[]
+  answers     AttemptAnswer[]
+
+  @@index([moduleId])
+  @@index([lessonId])
+}
+
+model Choice {
+  id         String  @id @default(cuid())
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  questionId String
+  text       String
+  isCorrect  Boolean @default(false)
+  order      Int
+
+  answers    AttemptAnswer[]
+
+  @@index([questionId])
+}
+
+model UserLessonProgress {
+  id          String       @id @default(cuid())
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  lesson      Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  lessonId    String
+  status      LessonStatus @default(NOT_STARTED)
+  score       Int?
+  bestScore   Int?
+  completedAt DateTime?
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([userId, lessonId])
+  @@index([userId])
+}
+
+model Attempt {
+  id         String      @id @default(cuid())
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  type       AttemptType
+  lessonId   String?
+  score      Int         @default(0)
+  total      Int
+  passed     Boolean     @default(false)
+  startedAt  DateTime    @default(now())
+  finishedAt DateTime?
+
+  answers    AttemptAnswer[]
+
+  @@index([userId])
+}
+
+model AttemptAnswer {
+  id         String  @id @default(cuid())
+  attempt    Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  attemptId  String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  questionId String
+  choice     Choice?  @relation(fields: [choiceId], references: [id], onDelete: SetNull)
+  choiceId   String?
+  correct    Boolean  @default(false)
+
+  @@index([attemptId])
+}
+
+model Badge {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  title       String
+  description String
+  icon        String
+  order       Int     @default(0)
+
+  users       UserBadge[]
+}
+
+model UserBadge {
+  id       String   @id @default(cuid())
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  badge    Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  badgeId  String
+  earnedAt DateTime @default(now())
+
+  @@unique([userId, badgeId])
+  @@index([userId])
+}
